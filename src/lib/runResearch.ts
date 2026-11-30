@@ -20,10 +20,10 @@ export type RunResearchInput = {
   } | null;
 };
 
-/** Same Function URL as PID DesignLab.tsx */
+/** Dedicated vector-research Lambda. Gap mining stays on the PID function. */
 const FUNCTION_URL =
   (import.meta.env.VITE_RESEARCH_FUNCTION_URL as string | undefined) ||
-  'https://s3ffjht3dmkdohvyj26dd4iaeq0ikawh.lambda-url.us-west-2.on.aws/';
+  'https://lnyxykrdkbyxlwyak52gebs6640wowwu.lambda-url.us-west-2.on.aws/';
 
 async function callFunction(payload: Record<string, any>) {
   const response = await fetch(FUNCTION_URL, {
@@ -55,16 +55,16 @@ function buildSystemPrompt(kind: string, entity: RunResearchInput['entityContext
 
 function resolveApiModel(modelId: string, provider: 'grok' | 'claude'): string {
   if (provider === 'grok') {
-    if (modelId === 'grok-4' || modelId === 'grok-3' || modelId === 'grok-3-mini') {
-      return 'grok-4.5';
+    // Older picker ids follow the current Grok model.
+    if (!modelId || modelId === 'grok-4' || modelId === 'grok-4.5' || modelId === 'grok-3' || modelId === 'grok-3-mini') {
+      return 'grok-4.7';
     }
-    return modelId || 'grok-4.5';
+    return modelId;
   }
-  // Bedrock modelKey values used by PID
-  if (modelId.includes('opus')) return 'claude-opus';
-  if (modelId.includes('haiku')) return 'claude-sonnet'; // proxy may not expose haiku; use sonnet
-  if (modelId.includes('sonnet')) return 'claude-sonnet';
-  return modelId === 'claude-opus' || modelId === 'claude-sonnet' ? modelId : 'claude-sonnet';
+  // Send the Bedrock model id. Lambda should prefer model / bedrockModelId over the legacy modelKey.
+  if (modelId.includes('opus') || modelId === 'claude-opus') return 'anthropic.claude-opus-5-5';
+  if (modelId.includes('sonnet') || modelId.includes('haiku') || modelId === 'claude-sonnet') return 'anthropic.claude-sonnet-5-5';
+  return modelId || 'anthropic.claude-sonnet-5-5';
 }
 
 export async function runResearch(input: RunResearchInput): Promise<string> {
@@ -91,7 +91,10 @@ export async function runResearch(input: RunResearchInput): Promise<string> {
   // Claude via Bedrock — same action as PID Design Lab
   const data = await callFunction({
     action: 'bedrockChat',
-    modelKey: apiModel, // "claude-opus" | "claude-sonnet"
+    // Legacy key kept so an un-updated Lambda still routes; model/bedrockModelId is the current id.
+    modelKey: apiModel.includes('opus') ? 'claude-opus' : 'claude-sonnet',
+    model: apiModel,
+    bedrockModelId: apiModel,
     prompt: `${system}\n\n---\n\nUser query:\n${user}`,
     max_tokens: 4000,
     temperature: 0.2,
