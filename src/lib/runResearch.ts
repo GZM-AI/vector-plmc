@@ -55,16 +55,14 @@ function buildSystemPrompt(kind: string, entity: RunResearchInput['entityContext
 
 function resolveApiModel(modelId: string, provider: 'grok' | 'claude'): string {
   if (provider === 'grok') {
-    // Older picker ids follow the current Grok model.
     if (!modelId || modelId === 'grok-4' || modelId === 'grok-4.5' || modelId === 'grok-3' || modelId === 'grok-3-mini') {
       return 'grok-4.7';
     }
     return modelId;
   }
-  // Send the Bedrock model id. Lambda should prefer model / bedrockModelId over the legacy modelKey.
-  if (modelId.includes('opus') || modelId === 'claude-opus') return 'anthropic.claude-opus-5-5';
-  if (modelId.includes('sonnet') || modelId.includes('haiku') || modelId === 'claude-sonnet') return 'anthropic.claude-sonnet-5-5';
-  return modelId || 'anthropic.claude-sonnet-5-5';
+  // Lambda maps these keys to BEDROCK_OPUS_ID / BEDROCK_SONNET_ID.
+  if (modelId.includes('opus') || modelId === 'claude-opus') return 'claude-opus';
+  return 'claude-sonnet';
 }
 
 export async function runResearch(input: RunResearchInput): Promise<string> {
@@ -91,10 +89,7 @@ export async function runResearch(input: RunResearchInput): Promise<string> {
   // Claude via Bedrock — same action as PID Design Lab
   const data = await callFunction({
     action: 'bedrockChat',
-    // Legacy key kept so an un-updated Lambda still routes; model/bedrockModelId is the current id.
-    modelKey: apiModel.includes('opus') ? 'claude-opus' : 'claude-sonnet',
-    model: apiModel,
-    bedrockModelId: apiModel,
+    modelKey: apiModel,
     prompt: `${system}\n\n---\n\nUser query:\n${user}`,
     max_tokens: 4000,
     temperature: 0.2,
